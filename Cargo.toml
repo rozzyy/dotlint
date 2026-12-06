@@ -1,0 +1,18 @@
+[package]
+name = "envdoctor"
+version = "0.1.0"
+edition = "2024"
+description = "A fast, opinionated .env file linter, validator & diff tool"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+colored = "2"
+regex = "1"
+strsim = "0.11"
+miette = { version = "7", features = ["fancy"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
