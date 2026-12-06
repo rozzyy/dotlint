@@ -56,13 +56,14 @@ npm run build                  # production build
 ## Architecture Decisions
 
 - **Parser is shared**: all commands use `parser::parse()` which returns `EnvFile`. Never re-parse in a command module.
-- **Rules are traits**: each validation rule implements `trait Rule` with `fn check(&self, entry, file) -> Vec<Diagnostic>`. Commands compose rules, they don't inline validation logic.
-- **Output is separated**: commands return data structures, formatters render them. A command never prints directly.
-- **No unsafe code**. No network calls. The CLI only reads files.
+- **Two rule levels**: `EntryRule` runs per-entry (EmptyValue, InvalidFormat), `FileRule` runs on the whole file (DuplicateKey, Typo). Commands compose both.
+- **Output is separated**: commands return data structures, formatters render them. A command never prints directly. Values >8 chars are masked by default (`--unmask` to disable; audit secrets always masked).
+- **No unsafe code**. No network calls. The CLI only reads files. Rejects files >10MB.
 - **Exit codes**: 0 = pass, 1 = warnings, 2 = errors, 3 = file error.
 
 ## Style
 
+- Compile regex patterns once with `OnceLock`, not per-entry.
 - No `unwrap()` on user-facing paths — use `miette` for error reporting.
 - Prefer `&str` over `String` in function signatures where ownership isn't needed.
 - Keep each rule in its own file under `rules/`. One rule = one struct + one `impl Rule`.

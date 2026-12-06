@@ -70,7 +70,7 @@ Missing: 3 | Extra: 2
 Security scan:
 - Detect potential secrets/tokens exposed (regex patterns)
 - Warn on weak-looking passwords
-- Flag keys that shouldn't be in version control
+- Flag keys that typically shouldn't be committed (AWS_SECRET_*, PRIVATE_KEY, etc.)
 
 ```
 $ envdoctor audit .env
@@ -82,11 +82,23 @@ $ envdoctor audit .env
 Risk: HIGH — 2 secrets detected, 1 weak credential
 ```
 
+### Value Masking
+All commands mask values longer than 8 characters in output by default: show first 4 + `...` (e.g., `sk-pr...`).
+`--unmask` flag disables masking. `audit` command ALWAYS masks detected secrets regardless of flag.
+JSON output follows the same masking rules.
+
+### stdin Support
+All commands accept `-` as filename to read from stdin:
+```
+cat .env | envdoctor check -
+```
+
 ## Non-Goals (v1)
 - No .env file generation/scaffolding
 - No encryption/decryption
 - No watch mode
 - No integration with specific frameworks
+- No multi-line value support (values must be on one line; quoted newlines like `\n` are treated as literal text)
 
 ## Technical Decisions
 
@@ -100,9 +112,8 @@ Risk: HIGH — 2 secrets detected, 1 weak credential
 |-------|---------|
 | `clap` | CLI argument parsing with derive |
 | `colored` | Terminal colors and formatting |
-| `similar` | Text diffing for `diff` command |
-| `regex` | Pattern matching for audit rules |
-| `tabled` | Table formatting for reports |
+| `regex` | Pattern matching for audit rules (RE2-safe, no catastrophic backtracking) |
+| `strsim` | Levenshtein distance for typo detection |
 | `serde` + `toml` | Config file (.envdoctor.toml) |
 | `miette` | Pretty error diagnostics |
 
@@ -111,7 +122,7 @@ Optional project-level config:
 ```toml
 [check]
 strict = true
-ignore_empty = ["OPTIONAL_*"]
+ignore_empty = ["OPTIONAL_*"]  # glob patterns, not regex
 
 [audit]
 secret_patterns = ["sk-", "ghp_", "AKIA"]
@@ -128,7 +139,7 @@ target = ".env"
 | 0 | All checks passed |
 | 1 | Warnings only |
 | 2 | Errors found |
-| 3 | File not found or unreadable |
+| 3 | File not found, unreadable, or exceeds 10MB size limit |
 
 ## Project Structure
 ```
@@ -153,7 +164,8 @@ envdoctor/
 │   ├── output/
 │   │   ├── mod.rs
 │   │   ├── terminal.rs      # Colored terminal output
-│   │   └── json.rs          # JSON output (--format json)
+│   │   ├── json.rs          # JSON output (--format json)
+│   │   └── mask.rs          # Value masking logic
 │   └── config.rs            # .envdoctor.toml loader
 ├── tests/
 │   ├── fixtures/            # Sample .env files for testing
@@ -212,5 +224,7 @@ envdoctor/
 - [x] Config is optional — works without it
 - [x] No unnecessary features for v1
 - [x] Security: tool only reads files, never writes or sends data
-- [x] Performance: parser is O(n) line-by-line, no full file load needed
+- [x] Performance: parser is O(n) line-by-line; full Vec in memory is fine (.env files are <1KB typical)
+- [x] File size limit: reject files >10MB to prevent accidental misuse on large files
+- [x] Value masking: secrets never appear in full in output unless --unmask
 - [x] No external network calls — fully offline tool

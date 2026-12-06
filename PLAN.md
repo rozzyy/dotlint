@@ -4,7 +4,7 @@
 
 ### Step 1.1 — Project Setup
 - `cargo init --name envdoctor`
-- Add dependencies to Cargo.toml (clap, colored, similar, regex, tabled, serde, toml, miette)
+- Add dependencies to Cargo.toml (clap, colored, regex, strsim, serde, toml, miette)
 - Create module structure (cli.rs, parser.rs, commands/, rules/, output/)
 - Write CLAUDE.md for future dev sessions
 
@@ -15,15 +15,17 @@
 - Parser must be reusable across all commands
 
 ### Step 1.3 — `check` Command
-- Implement rules as trait: `trait Rule { fn check(&self, entry: &EnvEntry, file: &EnvFile) -> Vec<Diagnostic>; }`
-- Rules: DuplicateKey, EmptyValue, InvalidFormat, InvalidChars, UrlFormat, PortFormat
+- Two rule levels:
+  - `trait EntryRule { fn check(&self, entry: &EnvEntry, ctx: &EnvFile) -> Vec<Diagnostic>; }` — per-entry rules (EmptyValue, InvalidFormat, InvalidChars, UrlFormat, PortFormat)
+  - `trait FileRule { fn check(&self, file: &EnvFile) -> Vec<Diagnostic>; }` — whole-file rules (DuplicateKey, Typo needs full key list)
+- Rules: DuplicateKey (FileRule), EmptyValue, InvalidFormat, InvalidChars, UrlFormat, PortFormat (EntryRule)
 - Aggregate diagnostics, sort by line number, format output
 - Exit code based on severity
 
 ### Step 1.4 — `diff` Command
 - Parse two .env files
 - Categorize keys: added, removed, changed, unchanged
-- Side-by-side colored output using `similar` crate for value diffs
+- Key-based comparison via HashMaps (not text diffing — `similar` crate removed)
 - Summary line at bottom
 
 ### Step 1.5 — `sync` Command
@@ -34,6 +36,7 @@
 
 ### Step 1.6 — `audit` Command
 - Security patterns: AWS keys (AKIA...), GitHub tokens (ghp_), private keys (BEGIN.*PRIVATE), JWTs (eyJ), generic long base64 strings
+- Compile regex patterns once with OnceLock (not per-entry)
 - Password strength heuristic (length < 8, common words)
 - Risk score: HIGH (secrets found), MEDIUM (weak creds), LOW (clean)
 - Colored output with security emojis
@@ -45,8 +48,15 @@
 
 ### Step 1.8 — Typo Detection
 - Build dictionary of common .env key names (DATABASE_URL, API_KEY, SECRET_KEY, etc.)
-- Levenshtein distance for typo suggestions
+- Levenshtein distance via `strsim` crate for typo suggestions
+- Implement as FileRule (needs full key list to avoid false positives against existing keys)
 - Integrate into `check` command as warnings
+
+### Step 1.9 — Value Masking & File Size Guard
+- Mask values >8 chars in all output (show first 4 + `...`)
+- `--unmask` global flag to disable (except audit secrets — always masked)
+- Reject files >10MB with exit code 3
+- Support `-` as filename for stdin input
 
 ## Phase 2: Config & Polish
 
@@ -121,13 +131,17 @@
 ### After Phase 2 (Performance Review)
 - [ ] Startup time < 10ms (measure with hyperfine)
 - [ ] 1000-line .env file processes in < 50ms
-- [ ] Memory: no full file load, stream lines where possible
-- [ ] Binary size < 5MB after strip
+- [ ] Memory: Vec in memory is fine for .env (<1KB typical); verify no unbounded allocation on large input
+- [ ] File size guard: >10MB rejected before parsing
+- [ ] Regex patterns compiled once (OnceLock), not per-entry
+- [ ] Binary size < 3MB after strip (removed `similar` and `tabled` crates)
 
 ### After Phase 3 (Security Review)
 - [ ] CLI: only reads files, never writes (except stdout/stderr)
 - [ ] CLI: no network calls, fully offline
 - [ ] CLI: no arbitrary code execution from .env content
+- [ ] CLI: values masked in output — secrets never printed in full
+- [ ] CLI: config `secret_patterns` uses Rust regex crate (RE2-safe, no catastrophic backtracking)
 - [ ] Landing: no tracking scripts, no external requests except fonts
 - [ ] Landing: no form submission, no data collection
 
