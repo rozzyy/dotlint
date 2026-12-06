@@ -1,4 +1,4 @@
-use crate::types::{Diagnostic, EnvEntry, EnvFile, Severity};
+use crate::types::{Diagnostic, EnvEntry, EnvFile, Policy, Severity};
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -22,11 +22,18 @@ pub fn all_rules(strict: bool) -> Vec<Box<dyn Rule>> {
         Box::new(PortFormat),
         Box::new(DuplicateKey),
         Box::new(TypoDetector),
+        Box::new(PolicyChecker),
+        Box::new(GitignoreCheck),
     ]
 }
 
 pub fn audit_rules() -> Vec<Box<dyn Rule>> {
-    vec![Box::new(SecretDetector), Box::new(WeakPassword)]
+    vec![
+        Box::new(SecretDetector),
+        Box::new(WeakPassword),
+        Box::new(EntropyDetector),
+        Box::new(GitignoreCheck),
+    ]
 }
 
 pub fn run_rules(file: &EnvFile, rules: &[Box<dyn Rule>]) -> Vec<Diagnostic> {
@@ -273,4 +280,207 @@ impl Rule for WeakPassword {
         }
         vec![]
     }
+}
+
+struct EntropyDetector;
+impl Rule for EntropyDetector {
+    fn check_entry(&self, entry: &EnvEntry, _file: &EnvFile) -> Vec<Diagnostic> {
+        if entry.value.is_empty() || !entry.raw_line.contains('=') || entry.value.len() < 16 {
+            return vec![];
+        }
+        // Skip values that are clearly not secrets
+        let v = &entry.value;
+        if v.starts_with("http://") || v.starts_with("https://") || v.starts_with("postgres://")
+            || v.starts_with("mysql://") || v.starts_with("redis://") || v.starts_with("mongodb://")
+            || v.starts_with("sqlite://") || v.starts_with("amqp://")
+        {
+            return vec![];
+        }
+        // Skip common non-secret long values
+        let key_lower = entry.key.to_lowercase();
+        if key_lower.contains("url") || key_lower.contains("host") || key_lower.contains("path")
+            || key_lower.contains("dir") || key_lower.contains("origin")
+        {
+            return vec![];
+        }
+
+        let entropy = shannon_entropy(v);
+        // High entropy (>4.5) on a long string suggests a secret/token
+        if entropy > 4.5 {
+            return vec![Diagnostic {
+                line: entry.line_number,
+                severity: Severity::Warning,
+                message: format!(
+                    "{} has high entropy ({:.1} bits) — possible secret or token",
+                    entry.key, entropy
+                ),
+                rule: "high-entropy",
+            }];
+        }
+        vec![]
+    }
+}
+
+fn shannon_entropy(s: &str) -> f64 {
+    let len = s.len() as f64;
+    let mut freq = [0u32; 256];
+    for &b in s.as_bytes() {
+        freq[b as usize] += 1;
+    }
+    freq.iter()
+        .filter(|&&c| c > 0)
+        .map(|&c| {
+            let p = c as f64 / len;
+            -p * p.log2()
+        })
+        .sum()
+}
+
+struct PolicyChecker;
+impl Rule for PolicyChecker {
+    fn check_entry(&self, entry: &EnvEntry, _file: &EnvFile) -> Vec<Diagnostic> {
+        let mut diags = Vec::new();
+        for policy in &entry.policies {
+            match policy {
+                Policy::Required => {
+                    if entry.value.is_empty() {
+                        diags.push(Diagnostic {
+                            line: entry.line_number,
+                            severity: Severity::Error,
+                            message: format!("{} is required (policy: required)", entry.key),
+                            rule: "policy-required",
+                        });
+                    }
+                }
+                Policy::Url => {
+                    if !entry.value.is_empty() {
+                        let v = &entry.value;
+                        if !v.contains("://") {
+                            diags.push(Diagnostic {
+                                line: entry.line_number,
+                                severity: Severity::Error,
+                                message: format!("{} must be a URL (policy: url)", entry.key),
+                                rule: "policy-url",
+                            });
+                        }
+                    }
+                }
+                Policy::Port => {
+                    if !entry.value.is_empty() {
+                        match entry.value.parse::<u16>() {
+                            Ok(0) | Err(_) => {
+                                diags.push(Diagnostic {
+                                    line: entry.line_number,
+                                    severity: Severity::Error,
+                                    message: format!("{} must be a port 1-65535 (policy: port)", entry.key),
+                                    rule: "policy-port",
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Policy::Number => {
+                    if !entry.value.is_empty() && entry.value.parse::<f64>().is_err() {
+                        diags.push(Diagnostic {
+                            line: entry.line_number,
+                            severity: Severity::Error,
+                            message: format!("{} must be a number (policy: number)", entry.key),
+                            rule: "policy-number",
+                        });
+                    }
+                }
+                Policy::Boolean => {
+                    if !entry.value.is_empty() {
+                        let v = entry.value.to_lowercase();
+                        if !["true", "false", "1", "0", "yes", "no"].contains(&v.as_str()) {
+                            diags.push(Diagnostic {
+                                line: entry.line_number,
+                                severity: Severity::Error,
+                                message: format!("{} must be a boolean (policy: boolean)", entry.key),
+                                rule: "policy-boolean",
+                            });
+                        }
+                    }
+                }
+                Policy::MinLen(n) => {
+                    if entry.value.len() < *n {
+                        diags.push(Diagnostic {
+                            line: entry.line_number,
+                            severity: Severity::Error,
+                            message: format!("{} must be at least {} characters (policy: min={})", entry.key, n, n),
+                            rule: "policy-min-len",
+                        });
+                    }
+                }
+                Policy::Pattern(pat) => {
+                    if let Ok(re) = Regex::new(pat)
+                        && !re.is_match(&entry.value)
+                    {
+                        diags.push(Diagnostic {
+                            line: entry.line_number,
+                            severity: Severity::Error,
+                            message: format!("{} does not match pattern '{}' (policy: pattern)", entry.key, pat),
+                            rule: "policy-pattern",
+                        });
+                    }
+                }
+            }
+        }
+        diags
+    }
+}
+
+struct GitignoreCheck;
+impl Rule for GitignoreCheck {
+    fn check_file(&self, file: &EnvFile) -> Vec<Diagnostic> {
+        let path = &file.path;
+        if path == "<stdin>" || path.contains(".example") || path.contains(".sample") || path.contains(".template") {
+            return vec![];
+        }
+
+        let file_path = std::path::Path::new(path);
+        let dir = file_path.parent().unwrap_or(std::path::Path::new("."));
+        let gitignore = dir.join(".gitignore");
+
+        if !gitignore.exists() {
+            let parent_gitignore = dir.join("../.gitignore");
+            if !parent_gitignore.exists() {
+                return vec![Diagnostic {
+                    line: 0,
+                    severity: Severity::Warning,
+                    message: format!("{path} — no .gitignore found; ensure .env files are not committed"),
+                    rule: "no-gitignore",
+                }];
+            }
+            return check_gitignore_contains_env(&parent_gitignore, path);
+        }
+
+        check_gitignore_contains_env(&gitignore, path)
+    }
+}
+
+fn check_gitignore_contains_env(gitignore_path: &std::path::Path, env_path: &str) -> Vec<Diagnostic> {
+    if let Ok(content) = std::fs::read_to_string(gitignore_path) {
+        let filename = std::path::Path::new(env_path)
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or(env_path);
+
+        let has_env_rule = content.lines().any(|line| {
+            let l = line.trim();
+            l == ".env" || l == ".env*" || l == "*.env" || l == filename
+                || l.starts_with(".env") && !l.contains("example")
+        });
+
+        if !has_env_rule {
+            return vec![Diagnostic {
+                line: 0,
+                severity: Severity::Warning,
+                message: format!("{env_path} may not be gitignored — add '.env' to .gitignore"),
+                rule: "not-gitignored",
+            }];
+        }
+    }
+    vec![]
 }

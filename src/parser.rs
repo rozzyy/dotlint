@@ -1,4 +1,4 @@
-use crate::types::{EnvEntry, EnvFile};
+use crate::types::{EnvEntry, EnvFile, Policy};
 use std::io::{self, BufRead, Read};
 use std::path::Path;
 
@@ -25,32 +25,84 @@ pub fn parse_file(path: &str) -> Result<EnvFile, String> {
 
     let file = std::fs::File::open(p).map_err(|e| format!("Cannot open {path}: {e}"))?;
     let reader = io::BufReader::new(file);
-    let mut entries = Vec::new();
+    let lines: Vec<String> = reader
+        .lines()
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("Read error: {e}"))?;
 
-    for (i, line) in reader.lines().enumerate() {
-        let raw = line.map_err(|e| format!("Read error at line {}: {e}", i + 1))?;
-        if let Some(entry) = parse_line(i + 1, &raw) {
-            entries.push(entry);
-        }
-    }
-
-    Ok(EnvFile {
-        path: path.to_string(),
-        entries,
-    })
+    Ok(parse_lines(path, &lines))
 }
 
 fn parse_string(name: &str, content: &str) -> EnvFile {
+    let lines: Vec<String> = content.lines().map(|s| s.to_string()).collect();
+    parse_lines(name, &lines)
+}
+
+fn parse_lines(name: &str, lines: &[String]) -> EnvFile {
     let mut entries = Vec::new();
-    for (i, raw) in content.lines().enumerate() {
-        if let Some(entry) = parse_line(i + 1, raw) {
+    let mut pending_policies: Vec<Policy> = Vec::new();
+
+    for (i, raw) in lines.iter().enumerate() {
+        let trimmed = raw.trim();
+
+        if trimmed.is_empty() {
+            pending_policies.clear();
+            continue;
+        }
+
+        if trimmed.starts_with('#') {
+            if let Some(policies) = parse_policy_comment(trimmed) {
+                pending_policies.extend(policies);
+            } else {
+                pending_policies.clear();
+            }
+            continue;
+        }
+
+        if let Some(mut entry) = parse_line(i + 1, raw) {
+            entry.policies = std::mem::take(&mut pending_policies);
             entries.push(entry);
+        } else {
+            pending_policies.clear();
         }
     }
+
     EnvFile {
         path: name.to_string(),
         entries,
     }
+}
+
+fn parse_policy_comment(comment: &str) -> Option<Vec<Policy>> {
+    let trimmed = comment.trim_start_matches('#').trim();
+    if !trimmed.starts_with("dotlint:") {
+        return None;
+    }
+    let spec = &trimmed["dotlint:".len()..];
+    let mut policies = Vec::new();
+    for part in spec.split(',') {
+        let part = part.trim();
+        if part.eq_ignore_ascii_case("required") {
+            policies.push(Policy::Required);
+        } else if part.eq_ignore_ascii_case("url") {
+            policies.push(Policy::Url);
+        } else if part.eq_ignore_ascii_case("port") {
+            policies.push(Policy::Port);
+        } else if part.eq_ignore_ascii_case("number") {
+            policies.push(Policy::Number);
+        } else if part.eq_ignore_ascii_case("boolean") {
+            policies.push(Policy::Boolean);
+        } else if part.eq_ignore_ascii_case("secret") {
+            policies.push(Policy::Required);
+        } else if let Some(n) = part.strip_prefix("min=") {
+            if let Ok(n) = n.parse() {
+                policies.push(Policy::MinLen(n));
+            }
+        } else if let Some(pat) = part.strip_prefix("pattern=") {
+            policies.push(Policy::Pattern(pat.to_string()));
+        }
+    }
+    if policies.is_empty() { None } else { Some(policies) }
 }
 
 fn parse_line(line_number: usize, raw: &str) -> Option<EnvEntry> {
@@ -60,25 +112,23 @@ fn parse_line(line_number: usize, raw: &str) -> Option<EnvEntry> {
         return None;
     }
 
-    // Strip optional `export ` prefix
     let line = trimmed.strip_prefix("export ").unwrap_or(trimmed);
 
     let eq_pos = match line.find('=') {
         Some(pos) => pos,
         None => {
-            // Line without '=' — still return as entry so check can flag it
             return Some(EnvEntry {
                 line_number,
                 key: line.to_string(),
                 value: String::new(),
                 raw_line: raw.to_string(),
+                policies: vec![],
             });
         }
     };
 
     let key = line[..eq_pos].trim().to_string();
     let raw_value = &line[eq_pos + 1..];
-
     let value = unquote(raw_value);
 
     Some(EnvEntry {
@@ -86,6 +136,7 @@ fn parse_line(line_number: usize, raw: &str) -> Option<EnvEntry> {
         key,
         value,
         raw_line: raw.to_string(),
+        policies: vec![],
     })
 }
 
@@ -101,6 +152,16 @@ fn unquote(s: &str) -> String {
         return trimmed[..pos].trim().to_string();
     }
     trimmed.to_string()
+}
+
+/// Read raw lines from a file (preserving comments, blanks, structure)
+pub fn read_raw_lines(path: &str) -> Result<Vec<String>, String> {
+    let p = Path::new(path);
+    if !p.exists() {
+        return Err(format!("File not found: {path}"));
+    }
+    let content = std::fs::read_to_string(p).map_err(|e| format!("Cannot read {path}: {e}"))?;
+    Ok(content.lines().map(|s| s.to_string()).collect())
 }
 
 #[cfg(test)]
@@ -162,5 +223,33 @@ mod tests {
         let e = parse_line(1, "MALFORMED_LINE").unwrap();
         assert_eq!(e.key, "MALFORMED_LINE");
         assert_eq!(e.value, "");
+    }
+
+    #[test]
+    fn policy_required() {
+        let p = parse_policy_comment("# dotlint:required").unwrap();
+        assert_eq!(p, vec![Policy::Required]);
+    }
+
+    #[test]
+    fn policy_multiple() {
+        let p = parse_policy_comment("# dotlint:required,url,min=3").unwrap();
+        assert_eq!(p, vec![Policy::Required, Policy::Url, Policy::MinLen(3)]);
+    }
+
+    #[test]
+    fn policy_not_a_policy() {
+        assert!(parse_policy_comment("# just a comment").is_none());
+    }
+
+    #[test]
+    fn policy_attached_to_entry() {
+        let lines = vec![
+            "# dotlint:required,url".to_string(),
+            "DATABASE_URL=postgres://localhost/db".to_string(),
+        ];
+        let file = parse_lines("test", &lines);
+        assert_eq!(file.entries.len(), 1);
+        assert_eq!(file.entries[0].policies, vec![Policy::Required, Policy::Url]);
     }
 }

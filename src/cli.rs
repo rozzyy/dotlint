@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "envdoctor", version, about = "A fast, opinionated .env file linter")]
+#[command(name = "dotlint", version, about = "Security-first .env linter with inline policy annotations")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -23,7 +23,7 @@ pub enum OutputFormat {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Validate a .env file
+    /// Validate a .env file (with inline policy support)
     Check {
         /// Path to .env file (use - for stdin)
         path: String,
@@ -49,9 +49,39 @@ pub enum Command {
         target: String,
     },
 
-    /// Security scan for secrets and weak credentials
+    /// Security scan for secrets, weak credentials & high-entropy values
     Audit {
         /// Path to .env file (use - for stdin)
         path: String,
     },
+
+    /// Generate .env.example by stripping values (safe for commits)
+    Strip {
+        /// Path to .env file
+        path: String,
+
+        /// Output file (default: stdout)
+        #[arg(short, long)]
+        output: Option<String>,
+    },
+
+    /// Export .env to other formats (with secret masking)
+    Export {
+        /// Path to .env file
+        path: String,
+
+        /// Target format
+        #[arg(value_enum)]
+        target: ExportFormat,
+    },
+}
+
+#[derive(Clone, clap::ValueEnum)]
+pub enum ExportFormat {
+    /// Docker Compose environment block
+    DockerCompose,
+    /// Kubernetes ConfigMap YAML
+    K8s,
+    /// Shell export statements
+    Shell,
 }

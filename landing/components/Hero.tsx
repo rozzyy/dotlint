@@ -10,16 +10,16 @@ export default function Hero() {
         </div>
 
         <h1 className="text-5xl sm:text-6xl font-bold tracking-tight mb-6">
-          Stop pushing broken{" "}
+          Security-first{" "}
           <span className="bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
             .env
           </span>{" "}
-          files
+          linter
         </h1>
 
         <p className="text-xl text-gray-400 max-w-2xl mx-auto mb-12">
-          A fast, opinionated .env linter built in Rust. Catch mistakes before
-          they break production.
+          Lint, audit secrets, enforce inline policies, and export safely.
+          Built in Rust. Zero config.
         </p>
 
         <div className="flex justify-center gap-4 mb-16">
@@ -30,7 +30,7 @@ export default function Hero() {
             Install
           </a>
           <a
-            href="https://github.com/user/envdoctor"
+            href="https://github.com/user/dotlint"
             className="px-6 py-3 rounded-lg border border-gray-700 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
           >
             GitHub

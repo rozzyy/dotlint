@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 const methods = [
-  { name: "cargo", command: "cargo install envdoctor" },
-  { name: "brew", command: "brew install envdoctor" },
-  { name: "binary", command: "curl -fsSL https://envdoctor.dev/install.sh | sh" },
+  { name: "cargo", command: "cargo install dotlint" },
+  { name: "brew", command: "brew install dotlint" },
+  { name: "binary", command: "curl -fsSL https://dotlint.dev/install.sh | sh" },
 ];
 
 export default function Install() {

@@ -13,12 +13,12 @@ const mono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "envdoctor — .env file linter built in Rust",
+  title: "dotlint — Security-first .env linter built in Rust",
   description:
-    "A fast, opinionated .env file linter, validator & diff tool. Catch mistakes before they break production.",
+    "Lint, audit secrets, enforce inline policies, and export .env files safely. Built in Rust.",
   openGraph: {
-    title: "envdoctor — .env file linter built in Rust",
-    description: "Catch .env mistakes before they break production.",
+    title: "dotlint — Security-first .env linter built in Rust",
+    description: "Security-first .env linter with inline policies, entropy detection, and safe export.",
     type: "website",
   },
 };

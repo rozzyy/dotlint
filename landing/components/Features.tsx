@@ -1,31 +1,45 @@
 const features = [
   {
     icon: "🔍",
-    title: "Check",
+    title: "Check + Policy",
     description:
-      "Validate format, detect duplicates, catch typos, verify URLs and ports.",
-    example: "envdoctor check .env --strict",
-  },
-  {
-    icon: "⚖️",
-    title: "Diff",
-    description:
-      "Compare two .env files side-by-side. See what changed at a glance.",
-    example: "envdoctor diff .env .env.prod",
-  },
-  {
-    icon: "🔗",
-    title: "Sync",
-    description:
-      "Ensure your .env matches the template. Find missing and extra keys.",
-    example: "envdoctor sync .env.example .env",
+      "Validate format, detect duplicates, catch typos — with inline policy annotations for per-key rules.",
+    example: "dotlint check .env --strict",
   },
   {
     icon: "🔒",
     title: "Audit",
     description:
-      "Detect exposed secrets, weak passwords, and keys that shouldn't be committed.",
-    example: "envdoctor audit .env",
+      "Detect secrets via regex + Shannon entropy analysis. Flag weak passwords and missing .gitignore.",
+    example: "dotlint audit .env",
+  },
+  {
+    icon: "📋",
+    title: "Strip",
+    description:
+      "Generate safe .env.example by stripping values. Preserves comments and structure for commits.",
+    example: "dotlint strip .env -o .env.example",
+  },
+  {
+    icon: "📦",
+    title: "Export",
+    description:
+      "Convert .env to Docker Compose, Kubernetes ConfigMap, or shell exports — with auto-masked secrets.",
+    example: "dotlint export .env k8s",
+  },
+  {
+    icon: "⚖️",
+    title: "Diff",
+    description:
+      "Compare two .env files side-by-side. See added, removed, and changed keys at a glance.",
+    example: "dotlint diff .env .env.prod",
+  },
+  {
+    icon: "🔗",
+    title: "Sync",
+    description:
+      "Ensure your .env matches the template. Find missing and extra keys before deployment.",
+    example: "dotlint sync .env.example .env",
   },
 ];
 
@@ -34,13 +48,13 @@ export default function Features() {
     <section className="py-24 px-6" id="features">
       <div className="max-w-5xl mx-auto">
         <h2 className="text-3xl font-bold text-center mb-4">
-          Four commands. Zero config.
+          Six commands. Zero config.
         </h2>
         <p className="text-gray-400 text-center mb-16 max-w-xl mx-auto">
-          Everything you need to keep .env files healthy. Works out of the box.
+          Security scanning, policy enforcement, and DevOps export — built in from day one.
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {features.map((f) => (
             <div
               key={f.title}

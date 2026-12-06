@@ -1,8 +1,8 @@
 [package]
-name = "envdoctor"
+name = "dotlint"
 version = "0.1.0"
 edition = "2024"
-description = "A fast, opinionated .env file linter, validator & diff tool"
+description = "Security-first .env linter with inline policy annotations, secret detection & template generation"
 license = "MIT"
 
 [dependencies]

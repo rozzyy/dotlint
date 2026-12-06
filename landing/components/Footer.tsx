@@ -3,19 +3,19 @@ export default function Footer() {
     <footer className="py-12 px-6 border-t border-gray-800/50">
       <div className="max-w-4xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div className="font-mono text-sm text-gray-500">
-          <span className="text-emerald-400 font-semibold">envdoctor</span>{" "}
+          <span className="text-emerald-400 font-semibold">dotlint</span>{" "}
           &middot; Built with Rust
         </div>
 
         <div className="flex gap-6 text-sm text-gray-500">
           <a
-            href="https://github.com/user/envdoctor"
+            href="https://github.com/user/dotlint"
             className="hover:text-white transition-colors"
           >
             GitHub
           </a>
           <a
-            href="https://crates.io/crates/envdoctor"
+            href="https://crates.io/crates/dotlint"
             className="hover:text-white transition-colors"
           >
             crates.io

@@ -6,6 +6,18 @@ pub struct EnvEntry {
     pub key: String,
     pub value: String,
     pub raw_line: String,
+    pub policies: Vec<Policy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Policy {
+    Required,
+    Url,
+    Port,
+    Number,
+    Boolean,
+    MinLen(usize),
+    Pattern(String),
 }
 
 #[derive(Debug)]

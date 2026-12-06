@@ -22,6 +22,8 @@ fn main() {
         Command::Diff { left, right } => commands::diff::run(&left, &right),
         Command::Sync { source, target } => commands::sync::run(&source, &target),
         Command::Audit { path } => commands::audit::run(&path, json),
+        Command::Strip { path, output } => commands::strip::run(&path, output.as_deref()),
+        Command::Export { path, target } => commands::export::run(&path, &target),
     };
 
     std::process::exit(exit_code);
