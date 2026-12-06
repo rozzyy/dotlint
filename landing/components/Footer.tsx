@@ -9,7 +9,7 @@ export default function Footer() {
 
         <div className="flex gap-6 text-sm text-gray-500">
           <a
-            href="https://github.com/user/dotlint"
+            href="https://github.com/rozzyy/dotlint"
             className="hover:text-white transition-colors"
           >
             GitHub

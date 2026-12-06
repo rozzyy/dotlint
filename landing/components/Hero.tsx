@@ -30,7 +30,7 @@ export default function Hero() {
             Install
           </a>
           <a
-            href="https://github.com/user/dotlint"
+            href="https://github.com/rozzyy/dotlint"
             className="px-6 py-3 rounded-lg border border-gray-700 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
           >
             GitHub
