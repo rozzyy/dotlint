@@ -1,1 +1,5 @@
 /target
+.env
+landing/node_modules
+landing/.next
+landing/.turbo
