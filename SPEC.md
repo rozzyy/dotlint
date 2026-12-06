@@ -114,24 +114,12 @@ cat .env | envdoctor check -
 | `colored` | Terminal colors and formatting |
 | `regex` | Pattern matching for audit rules (RE2-safe, no catastrophic backtracking) |
 | `strsim` | Levenshtein distance for typo detection |
-| `serde` + `toml` | Config file (.envdoctor.toml) |
 | `miette` | Pretty error diagnostics |
 
-### Config File (.envdoctor.toml)
-Optional project-level config:
-```toml
-[check]
-strict = true
-ignore_empty = ["OPTIONAL_*"]  # glob patterns, not regex
+<!-- ponytail: serde + toml removed from v1. Config file is YAGNI — CLI flags cover all options. Add in v2 if users ask. -->
 
-[audit]
-secret_patterns = ["sk-", "ghp_", "AKIA"]
-ignore_keys = ["EXAMPLE_SECRET"]
-
-[sync]
-source = ".env.example"
-target = ".env"
-```
+### Config File (.envdoctor.toml) — v2
+Deferred. All config is via CLI flags in v1. Planned for v2 if users request it.
 
 ### Exit Codes
 | Code | Meaning |
@@ -155,18 +143,8 @@ envdoctor/
 │   │   ├── diff.rs          # File comparison
 │   │   ├── sync.rs          # Template sync check
 │   │   └── audit.rs         # Security scanning
-│   ├── rules/
-│   │   ├── mod.rs
-│   │   ├── format.rs        # Format validation rules
-│   │   ├── typo.rs          # Common typo detection
-│   │   ├── security.rs      # Secret pattern matching
-│   │   └── url.rs           # URL/port validation
-│   ├── output/
-│   │   ├── mod.rs
-│   │   ├── terminal.rs      # Colored terminal output
-│   │   ├── json.rs          # JSON output (--format json)
-│   │   └── mask.rs          # Value masking logic
-│   └── config.rs            # .envdoctor.toml loader
+│   ├── rules.rs             # All rules: trait + impls (ponytail: one file, <20 rules total)
+│   ├── output.rs            # Terminal + JSON formatters + masking (ponytail: one file)
 ├── tests/
 │   ├── fixtures/            # Sample .env files for testing
 │   │   ├── valid.env

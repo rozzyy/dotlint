@@ -4,73 +4,88 @@
 
 ### Step 1.1 — Project Setup
 - `cargo init --name envdoctor`
-- Add dependencies to Cargo.toml (clap, colored, regex, strsim, serde, toml, miette)
-- Create module structure (cli.rs, parser.rs, commands/, rules/, output/)
+- Add dependencies to Cargo.toml (clap, colored, regex, strsim, miette)
+- Create module structure (cli.rs, parser.rs, commands/, rules.rs, output.rs)
+- <!-- ponytail: serde+toml removed (config is v2). rules/ collapsed to rules.rs. output/ collapsed to output.rs. -->
 - Write CLAUDE.md for future dev sessions
 
-### Step 1.2 — Parser
-- Implement .env line parser: handle key=value, key="value", key='value', comments (#), blank lines
-- Return structured `EnvFile { path, entries: Vec<EnvEntry> }` where `EnvEntry` has line_number, key, value, raw_line
-- Handle edge cases: multi-line values (quoted), inline comments, export prefix
-- Parser must be reusable across all commands
+### Step 1.2 — Data Shape First (pstack: model-the-domain)
+Define the core types before any logic:
+```rust
+struct EnvEntry { line_number: usize, key: String, value: String, raw_line: String }
+struct EnvFile { path: String, entries: Vec<EnvEntry> }
+enum Severity { Error, Warning }
+struct Diagnostic { line: usize, severity: Severity, message: String, rule: &'static str }
+```
 
-### Step 1.3 — `check` Command
-- Two rule levels:
-  - `trait EntryRule { fn check(&self, entry: &EnvEntry, ctx: &EnvFile) -> Vec<Diagnostic>; }` — per-entry rules (EmptyValue, InvalidFormat, InvalidChars, UrlFormat, PortFormat)
-  - `trait FileRule { fn check(&self, file: &EnvFile) -> Vec<Diagnostic>; }` — whole-file rules (DuplicateKey, Typo needs full key list)
-- Rules: DuplicateKey (FileRule), EmptyValue, InvalidFormat, InvalidChars, UrlFormat, PortFormat (EntryRule)
+### Step 1.3 — Parser
+- Implement .env line parser: handle key=value, key="value", key='value', comments (#), blank lines
+- Return `EnvFile`. Handle: inline comments, `export` prefix
+- No multi-line values (v1 non-goal)
+- Parser must be reusable across all commands
+- Verify: parse `tests/fixtures/valid.env` and `malformed.env`, check entry count and values
+
+### Step 1.4 — `check` Command + Rules
+One trait, two methods with defaults (thermo-nuclear: one concept, not two traits for the same thing):
+```rust
+trait Rule {
+    fn check_entry(&self, _entry: &EnvEntry, _file: &EnvFile) -> Vec<Diagnostic> { vec![] }
+    fn check_file(&self, _file: &EnvFile) -> Vec<Diagnostic> { vec![] }
+}
+```
+All rules in one file `rules.rs` (ponytail: <20 rules, fewest files):
+- DuplicateKey (check_file), EmptyValue, InvalidFormat, InvalidChars, UrlFormat, PortFormat (check_entry)
 - Aggregate diagnostics, sort by line number, format output
 - Exit code based on severity
+- Verify: run `check` on each fixture, compare output to spec examples
 
-### Step 1.4 — `diff` Command
+### Step 1.5 — `diff` Command
 - Parse two .env files
 - Categorize keys: added, removed, changed, unchanged
 - Key-based comparison via HashMaps (not text diffing — `similar` crate removed)
 - Summary line at bottom
 
-### Step 1.5 — `sync` Command
+### Step 1.6 — `sync` Command
 - Parse source (.env.example) and target (.env)
 - Report missing keys in target
 - Report extra keys in target
 - Clean tabular output
 
-### Step 1.6 — `audit` Command
+### Step 1.7 — `audit` Command
 - Security patterns: AWS keys (AKIA...), GitHub tokens (ghp_), private keys (BEGIN.*PRIVATE), JWTs (eyJ), generic long base64 strings
 - Compile regex patterns once with OnceLock (not per-entry)
 - Password strength heuristic (length < 8, common words)
 - Risk score: HIGH (secrets found), MEDIUM (weak creds), LOW (clean)
 - Colored output with security emojis
 
-### Step 1.7 — CLI Wiring
-- Clap derive for all subcommands + global flags: --format (terminal|json), --config, --no-color
+### Step 1.8 — CLI Wiring
+- Clap derive for all subcommands + global flags: --format (terminal|json), --no-color, --unmask
 - Global: --quiet (exit code only), --verbose (show all including passed checks)
+- <!-- ponytail: removed --config flag, config file is v2 -->
 - Wire commands to parser + rules + output
 
-### Step 1.8 — Typo Detection
+### Step 1.9 — Typo Detection
 - Build dictionary of common .env key names (DATABASE_URL, API_KEY, SECRET_KEY, etc.)
 - Levenshtein distance via `strsim` crate for typo suggestions
-- Implement as FileRule (needs full key list to avoid false positives against existing keys)
+- Implement as Rule with check_file (needs full key list to avoid false positives)
 - Integrate into `check` command as warnings
 
-### Step 1.9 — Value Masking & File Size Guard
+### Step 1.10 — Value Masking & File Size Guard
 - Mask values >8 chars in all output (show first 4 + `...`)
 - `--unmask` global flag to disable (except audit secrets — always masked)
 - Reject files >10MB with exit code 3
 - Support `-` as filename for stdin input
 
-## Phase 2: Config & Polish
+## Phase 2: Output Polish
 
-### Step 2.1 — Config File (.envdoctor.toml)
-- Serde deserialize for config struct
-- Look for config in: CLI flag > .envdoctor.toml in cwd > home dir
-- Merge config with CLI flags (CLI wins)
+<!-- ponytail: Config file (.envdoctor.toml) deferred to v2. CLI flags cover all options. -->
 
-### Step 2.2 — JSON Output
+### Step 2.1 — JSON Output
 - --format json for CI/CD integration
 - Structured JSON with diagnostics array, summary, exit code
 - Must be parseable by jq
 
-### Step 2.3 — Terminal Output Polish
+### Step 2.2 — Terminal Output Polish
 - Consistent formatting across all commands
 - Box-drawing characters for tables
 - Proper alignment for wide/narrow terminals
@@ -141,21 +156,21 @@
 - [ ] CLI: no network calls, fully offline
 - [ ] CLI: no arbitrary code execution from .env content
 - [ ] CLI: values masked in output — secrets never printed in full
-- [ ] CLI: config `secret_patterns` uses Rust regex crate (RE2-safe, no catastrophic backtracking)
+- [ ] CLI: audit regex patterns use Rust regex crate (RE2-safe, no catastrophic backtracking)
 - [ ] Landing: no tracking scripts, no external requests except fonts
 - [ ] Landing: no form submission, no data collection
 
 ### After Phase 4 (Spec Review)
 - [ ] All SPEC.md commands implemented as described
 - [ ] Output matches SPEC.md examples
-- [ ] Config file works as documented
+- [ ] CLI flags cover all documented options (config file deferred to v2)
 - [ ] Landing page matches visual direction in SPEC.md
 
 ## Estimated Time
 | Phase | Effort |
 |-------|--------|
-| Phase 1: CLI Core | 4-6 hours |
-| Phase 2: Config & Polish | 1-2 hours |
+| Phase 1: CLI Core | 3-5 hours |
+| Phase 2: Output Polish | 1 hour |
 | Phase 3: Landing Page | 3-4 hours |
 | Phase 4: Portfolio | 1 hour |
-| **Total** | **~10-13 hours** |
+| **Total** | **~8-11 hours** |

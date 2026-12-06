@@ -10,9 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `src/` — Rust CLI source. Entry at `main.rs`, CLI definition in `cli.rs`, shared parser in `parser.rs`.
 - `src/commands/` — one module per subcommand: `check`, `diff`, `sync`, `audit`.
-- `src/rules/` — validation rules as trait implementors: `format`, `typo`, `security`, `url`.
-- `src/output/` — formatters: `terminal` (colored) and `json` (structured).
-- `src/config.rs` — .envdoctor.toml loader.
+- `src/rules.rs` — all validation rules: one `Rule` trait with `check_entry`/`check_file` default methods, all impls in one file.
+- `src/output.rs` — terminal + JSON formatters + value masking, all in one file.
 - `tests/fixtures/` — sample .env files used by integration tests.
 - `landing/` — Next.js 14+ App Router, TypeScript, Tailwind. Single-page marketing site.
 
@@ -56,7 +55,7 @@ npm run build                  # production build
 ## Architecture Decisions
 
 - **Parser is shared**: all commands use `parser::parse()` which returns `EnvFile`. Never re-parse in a command module.
-- **Two rule levels**: `EntryRule` runs per-entry (EmptyValue, InvalidFormat), `FileRule` runs on the whole file (DuplicateKey, Typo). Commands compose both.
+- **One Rule trait, two methods**: `check_entry` (per-entry, default no-op) and `check_file` (whole-file, default no-op). Each rule overrides one. All rules in `rules.rs`.
 - **Output is separated**: commands return data structures, formatters render them. A command never prints directly. Values >8 chars are masked by default (`--unmask` to disable; audit secrets always masked).
 - **No unsafe code**. No network calls. The CLI only reads files. Rejects files >10MB.
 - **Exit codes**: 0 = pass, 1 = warnings, 2 = errors, 3 = file error.
