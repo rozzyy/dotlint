@@ -4,8 +4,11 @@ import { useState } from "react";
 
 const methods = [
   { name: "cargo", command: "cargo install dotlint" },
-  { name: "brew", command: "brew install dotlint" },
-  { name: "binary", command: "curl -fsSL https://dotlint.dev/install.sh | sh" },
+  {
+    name: "binary",
+    command:
+      'curl -fsSL https://github.com/rozzyy/dotlint/releases/latest/download/dotlint-$(uname -s)-$(uname -m) -o dotlint && chmod +x dotlint',
+  },
 ];
 
 export default function Install() {
